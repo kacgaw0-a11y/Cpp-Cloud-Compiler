@@ -1,15 +1,13 @@
 #include "mainwindow.h"
-
 #include <QApplication>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QGridLayout>
 #include <QPushButton>
 #include <QLabel>
 #include <QLineEdit>
 #include <QDoubleSpinBox>
 #include <QSpinBox>
-#include <QComboBox>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -19,20 +17,17 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonArray>
 #include <QFrame>
-#include <QGroupBox>
-#include <QSaveFile>
 #include <QFileDialog>
 #include <QTextStream>
 #include <QStringConverter>
-#include <QtMath>
-#include <QSet>
-#include <QMap>
 #include <QAbstractItemView>
-#include <QSignalBlocker>
+#include <QPdfWriter>
+#include <QPainter>
+#include <QDateTime>
+#include <QUuid>
+#include <QFont>
+#include <QPageSize>
 #include <algorithm>
 
 static QPushButton *button(const QString &text, const QString &objectName = QString()) {
@@ -44,518 +39,237 @@ static QPushButton *button(const QString &text, const QString &objectName = QStr
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     setWindowTitle("Product Manager — Zamówienia i produkcja");
-    resize(1280, 820);
-    setMinimumSize(980, 650);
+    resize(1280, 820); setMinimumSize(980, 650);
     dataFile = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/data.json";
     QDir().mkpath(QFileInfo(dataFile).absolutePath());
-    loadData();
-    buildUi();
-    refreshProducts();
-    refreshOrders();
-    updateStats();
+    loadData(); buildUi(); refreshProducts(); refreshOrders(); updateStats();
 }
-
 QString MainWindow::money(qint64 cents) const {
-    const qint64 whole = cents / 100;
-    const qint64 fraction = qAbs(cents % 100);
-    return QString("%1,%2 zł").arg(whole).arg(fraction, 2, 10, QChar('0'));
+    return QString("%1,%2 zł").arg(cents / 100).arg(qAbs(cents % 100), 2, 10, QChar('0'));
 }
-
 QWidget *MainWindow::makeStatCard(const QString &title, QLabel **value, const QString &hint) {
-    auto *card = new QFrame;
-    card->setObjectName("card");
-    auto *layout = new QVBoxLayout(card);
-    layout->setContentsMargins(16, 12, 16, 12);
-    auto *heading = new QLabel(title.toUpper());
-    heading->setStyleSheet("color:#71809a;font-size:8pt;font-weight:700;");
-    *value = new QLabel("0");
-    (*value)->setStyleSheet("font-size:19pt;font-weight:700;color:#17233b;");
-    auto *sub = new QLabel(hint);
-    sub->setObjectName("muted");
-    layout->addWidget(heading);
-    layout->addWidget(*value);
-    layout->addWidget(sub);
-    return card;
+    auto *card=new QFrame; card->setObjectName("card"); auto *l=new QVBoxLayout(card);
+    l->setContentsMargins(16,12,16,12); auto *h=new QLabel(title.toUpper());
+    h->setStyleSheet("color:#71809a;font-size:8pt;font-weight:700;");
+    *value=new QLabel("0"); (*value)->setStyleSheet("font-size:19pt;font-weight:700;color:#17233b;");
+    auto *s=new QLabel(hint); s->setObjectName("muted"); l->addWidget(h); l->addWidget(*value); l->addWidget(s); return card;
 }
-
 void MainWindow::buildUi() {
-    auto *central = new QWidget;
-    auto *root = new QVBoxLayout(central);
-    root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(0);
-
-    auto *header = new QFrame;
-    header->setObjectName("header");
-    auto *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(26, 17, 26, 17);
-    auto *brand = new QVBoxLayout;
-    auto *small = new QLabel("PRODUCT MANAGER");
-    small->setObjectName("brandSmall");
-    auto *big = new QLabel("Zamówienia i produkcja");
-    big->setObjectName("brandTitle");
-    brand->addWidget(small);
-    brand->addWidget(big);
-    headerLayout->addLayout(brand);
-    headerLayout->addStretch();
-    auto *rule = new QLabel("CENA ZAWSZE ZA ¼ PRODUKTU");
+    auto *central=new QWidget; auto *root=new QVBoxLayout(central); root->setContentsMargins(0,0,0,0); root->setSpacing(0);
+    auto *header=new QFrame; header->setObjectName("header"); auto *hl=new QHBoxLayout(header); hl->setContentsMargins(26,17,26,17);
+    auto *brand=new QVBoxLayout; auto *small=new QLabel("PRODUCT MANAGER"); small->setObjectName("brandSmall");
+    auto *big=new QLabel("Zamówienia i produkcja"); big->setObjectName("brandTitle"); brand->addWidget(small); brand->addWidget(big);
+    hl->addLayout(brand); hl->addStretch(); auto *rule=new QLabel("CENY WG JEDNOSTKI PRODUKTU");
     rule->setStyleSheet("background:#26395f;color:#e5ebff;padding:10px 14px;border-radius:8px;font-weight:700;");
-    headerLayout->addWidget(rule);
-    root->addWidget(header);
-
-    auto *stats = new QHBoxLayout;
-    stats->setContentsMargins(22, 18, 22, 14);
-    stats->setSpacing(12);
-    stats->addWidget(makeStatCard("Produkty", &productsStat, "w katalogu"));
-    stats->addWidget(makeStatCard("Pozycje arkusza", &ordersStat, "zamówienia klientów"));
-    stats->addWidget(makeStatCard("Wartość zamówień", &valueStat, "bieżące zestawienie"));
-    root->addLayout(stats);
-
-    tabs = new QTabWidget;
-    tabs->setDocumentMode(true);
-    tabs->addTab(buildProductsPage(), "Produkty");
-    tabs->addTab(buildOrdersPage(), "Arkusz zamówień");
-    root->addWidget(tabs, 1);
-    setCentralWidget(central);
+    hl->addWidget(rule); root->addWidget(header);
+    auto *stats=new QHBoxLayout; stats->setContentsMargins(22,18,22,14); stats->setSpacing(12);
+    stats->addWidget(makeStatCard("Produkty",&productsStat,"w katalogu"));
+    stats->addWidget(makeStatCard("Zamówienia",&ordersStat,"zamówienia klientów"));
+    stats->addWidget(makeStatCard("Wartość zamówień",&valueStat,"bieżące zestawienie")); root->addLayout(stats);
+    tabs=new QTabWidget; tabs->setDocumentMode(true); tabs->addTab(buildProductsPage(),"Produkty");
+    tabs->addTab(buildOrdersPage(),"Zamówienia"); root->addWidget(tabs,1); setCentralWidget(central);
 }
-
 QWidget *MainWindow::buildProductsPage() {
-    auto *page = new QWidget;
-    auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(24, 16, 24, 22);
-    auto *title = new QLabel("Katalog produktów");
-    title->setObjectName("pageTitle");
-    auto *subtitle = new QLabel("Dodaj produkty i ustaw cenę za najmniejszą jednostkę — ¼ produktu.");
-    subtitle->setObjectName("muted");
-    layout->addWidget(title);
-    layout->addWidget(subtitle);
-    layout->addSpacing(12);
-
-    productsTable = new QTableWidget(0, 2);
-    productsTable->setHorizontalHeaderLabels({"NAZWA PRODUKTU", "CENA ZA ¼"});
-    productsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    productsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    productsTable->verticalHeader()->setVisible(false);
-    productsTable->setAlternatingRowColors(true);
-    productsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    productsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    layout->addWidget(productsTable, 1);
-
-    auto *actions = new QHBoxLayout;
-    auto *add = button("+  Dodaj produkt", "primary");
-    auto *remove = button("Usuń zaznaczony", "danger");
-    actions->addWidget(add);
-    actions->addWidget(remove);
-    actions->addStretch();
-    layout->addLayout(actions);
-    connect(add, &QPushButton::clicked, this, &MainWindow::addProduct);
-    connect(remove, &QPushButton::clicked, this, &MainWindow::deleteProduct);
-    return page;
+    auto *page=new QWidget; auto *l=new QVBoxLayout(page); l->setContentsMargins(24,16,24,22);
+    auto *t=new QLabel("Katalog produktów"); t->setObjectName("pageTitle");
+    auto *s=new QLabel("Dla każdego produktu wybierz rozliczanie ułamkowe albo na sztuki i ustaw cenę jednostki."); s->setObjectName("muted");
+    l->addWidget(t); l->addWidget(s); l->addSpacing(12);
+    productsTable=new QTableWidget(0,4); productsTable->setHorizontalHeaderLabels({"NAZWA PRODUKTU","SPOSÓB ROZLICZENIA","JEDNOSTKA","CENA JEDNOSTKI"});
+    productsTable->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
+    for(int c=1;c<4;++c) productsTable->horizontalHeader()->setSectionResizeMode(c,QHeaderView::ResizeToContents);
+    productsTable->verticalHeader()->setVisible(false); productsTable->setAlternatingRowColors(true);
+    productsTable->setSelectionBehavior(QAbstractItemView::SelectRows); productsTable->setEditTriggers(QAbstractItemView::NoEditTriggers); l->addWidget(productsTable,1);
+    auto *a=new QHBoxLayout; auto *add=button("+  Dodaj produkt","primary"); auto *del=button("Usuń zaznaczony","danger");
+    a->addWidget(add); a->addWidget(del); a->addStretch(); l->addLayout(a);
+    connect(add,&QPushButton::clicked,this,&MainWindow::addProduct); connect(del,&QPushButton::clicked,this,&MainWindow::deleteProduct); return page;
 }
-
 QWidget *MainWindow::buildOrdersPage() {
-    auto *page = new QWidget;
-    auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(24, 16, 24, 22);
-    auto *title = new QLabel("Arkusz zamówień");
-    title->setObjectName("pageTitle");
-    auto *subtitle = new QLabel("Każdy produkt z katalogu pojawia się tutaj automatycznie. Dodaj porcję i dane klienta.");
-    subtitle->setObjectName("muted");
-    layout->addWidget(title);
-    layout->addWidget(subtitle);
-    layout->addSpacing(12);
-
-    ordersTable = new QTableWidget(0, 7);
-    ordersTable->setHorizontalHeaderLabels({"PRODUKT", "PORCJA", "LICZBA", "IMIĘ I NAZWISKO", "TELEFON", "WARTOŚĆ", "STATUS"});
-    ordersTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    for (int c = 1; c < 7; ++c) ordersTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-    ordersTable->verticalHeader()->setVisible(false);
-    ordersTable->setAlternatingRowColors(true);
-    ordersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    ordersTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    ordersTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    ordersTable->setWordWrap(false);
-    layout->addWidget(ordersTable, 1);
-
-    auto *actions = new QHBoxLayout;
-    auto *add = button("+  Dodaj zamówienie");
-    auto *edit = button("Edytuj pozycję");
-    auto *remove = button("Usuń pozycję", "danger");
-    auto *calculate = button("Podlicz produkcję  →", "primary");
-    actions->addWidget(add);
-    actions->addWidget(edit);
-    actions->addWidget(remove);
-    actions->addStretch();
-    actions->addWidget(calculate);
-    layout->addLayout(actions);
-
-    connect(add, &QPushButton::clicked, this, &MainWindow::addOrder);
-    connect(edit, &QPushButton::clicked, this, [this] { editOrder(ordersTable->currentRow()); });
-    connect(remove, &QPushButton::clicked, this, &MainWindow::deleteOrder);
-    connect(calculate, &QPushButton::clicked, this, &MainWindow::calculateProduction);
-    connect(ordersTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { editOrder(row); });
-    return page;
+    auto *page=new QWidget; auto *l=new QVBoxLayout(page); l->setContentsMargins(24,16,24,22);
+    auto *t=new QLabel("Zamówienia klientów"); t->setObjectName("pageTitle");
+    auto *s=new QLabel("Każde zamówienie zawiera dane jednego klienta i dowolną liczbę produktów."); s->setObjectName("muted");
+    l->addWidget(t); l->addWidget(s); l->addSpacing(12);
+    ordersTable=new QTableWidget(0,5); ordersTable->setHorizontalHeaderLabels({"ZAMÓWIENIE DLA","TELEFON","LICZBA POZYCJI","KWOTA","ID ZAMÓWIENIA"});
+    ordersTable->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
+    for(int c=1;c<5;++c) ordersTable->horizontalHeader()->setSectionResizeMode(c,QHeaderView::ResizeToContents);
+    ordersTable->verticalHeader()->setVisible(false); ordersTable->setAlternatingRowColors(true);
+    ordersTable->setSelectionBehavior(QAbstractItemView::SelectRows); ordersTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    ordersTable->setEditTriggers(QAbstractItemView::NoEditTriggers); l->addWidget(ordersTable,1);
+    auto *a=new QHBoxLayout; auto *add=button("+  Nowe zamówienie","primary"); auto *del=button("Usuń zamówienie","danger");
+    auto *pdf=button("Podlicz / PDF"); auto *production=button("Zestawienie produkcji  →","primary");
+    a->addWidget(add); a->addWidget(del); a->addStretch(); a->addWidget(pdf); a->addWidget(production); l->addLayout(a);
+    connect(add,&QPushButton::clicked,this,&MainWindow::addOrder); connect(del,&QPushButton::clicked,this,&MainWindow::deleteOrder);
+    connect(pdf,&QPushButton::clicked,this,[this]{int r=ordersTable->currentRow(); if(r<0){QMessageBox::information(this,"Wybierz zamówienie","Zaznacz zamówienie na liście.");return;} exportOrderPdf(ordersTable->item(r,4)->text());});
+    connect(production,&QPushButton::clicked,this,&MainWindow::calculateProduction); return page;
 }
-
 void MainWindow::addProduct() {
-    QDialog dialog(this);
-    dialog.setWindowTitle("Dodaj produkt");
-    dialog.setMinimumWidth(420);
-    auto *form = new QFormLayout(&dialog);
-    auto *name = new QLineEdit;
-    name->setPlaceholderText("np. Produkt firmowy");
-    auto *price = new QDoubleSpinBox;
-    price->setRange(0.01, 100000000.0);
-    price->setDecimals(2);
-    price->setValue(35.00);
-    price->setSuffix(" zł");
-    price->setToolTip("To jest cena za 1/4 produktu.");
-    auto *priceHint = new QLabel("Wpisana kwota dotyczy dokładnie ¼ produktu.");
-    priceHint->setObjectName("muted");
-    form->addRow("Nazwa produktu:", name);
-    form->addRow("Cena za ¼:", price);
-    form->addRow("", priceHint);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-    const QString productName = name->text().trimmed();
-    if (productName.isEmpty()) {
-        QMessageBox::warning(this, "Brak nazwy", "Podaj nazwę produktu.");
-        return;
-    }
-    for (const auto &p : products) {
-        if (p.name.compare(productName, Qt::CaseInsensitive) == 0) {
-            QMessageBox::warning(this, "Produkt już istnieje", "Produkt o tej nazwie jest już w katalogu.");
-            return;
-        }
-    }
-    const qint64 cents = qRound64(price->value() * 100.0);
-    products.push_back({productName, cents});
-    appendBlankOrder(products.size() - 1); // produkt od razu trafia do arkusza
-    saveData();
-    refreshProducts();
-    refreshOrders();
+    QDialog d(this); d.setWindowTitle("Konfiguracja produktu"); d.setMinimumWidth(440); auto *f=new QFormLayout(&d);
+    auto *name=new QLineEdit; name->setPlaceholderText("np. Sernik"); auto *mode=new QComboBox;
+    mode->addItem("Ułamki produktu",true); mode->addItem("Sztuki",false);
+    auto *denom=new QComboBox; for(int n=2;n<=12;++n) denom->addItem(QString("1/%1 produktu").arg(n),n);
+    auto *price=new QDoubleSpinBox; price->setRange(0.01,100000000); price->setDecimals(2); price->setValue(35); price->setSuffix(" zł");
+    auto *unitHint=new QLabel("Cena dotyczy jednej wybranej jednostki."); unitHint->setObjectName("muted");
+    auto update=[=]{denom->setEnabled(mode->currentData().toBool()); unitHint->setText(mode->currentData().toBool()?QString("Cena za 1/%1 produktu.").arg(denom->currentData().toInt()):"Cena za jedną sztukę produktu.");};
+    QObject::connect(mode,qOverload<int>(&QComboBox::currentIndexChanged),&d,[=]{update();});
+    QObject::connect(denom,qOverload<int>(&QComboBox::currentIndexChanged),&d,[=]{update();});
+    f->addRow("Nazwa:",name); f->addRow("Sposób rozliczenia:",mode); f->addRow("Wielkość ułamka:",denom); f->addRow("Cena jednostki:",price); f->addRow("",unitHint); update();
+    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel); f->addRow(buttons);
+    connect(buttons,&QDialogButtonBox::accepted,&d,&QDialog::accept); connect(buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
+    if(d.exec()!=QDialog::Accepted)return; const QString n=name->text().trimmed();
+    if(n.isEmpty()){QMessageBox::warning(this,"Brak nazwy","Podaj nazwę produktu.");return;}
+    for(const auto &p:products)if(p.name.compare(n,Qt::CaseInsensitive)==0){QMessageBox::warning(this,"Duplikat","Produkt o tej nazwie już istnieje.");return;}
+    Product p; p.name=n; p.priceCents=qRound64(price->value()*100); p.fractional=mode->currentData().toBool(); p.fractionDenominator=denom->currentData().toInt();
+    products.push_back(p); saveData(); refreshProducts(); refreshOrders();
 }
-
-void MainWindow::appendBlankOrder(int productIndex) {
-    orders.push_back({productIndex, 1, 0, QString(), QString()});
-}
-
 void MainWindow::deleteProduct() {
-    const int row = productsTable->currentRow();
-    if (row < 0 || row >= products.size()) {
-        QMessageBox::information(this, "Wybierz produkt", "Zaznacz produkt, który chcesz usunąć.");
-        return;
-    }
-    const QString name = products[row].name;
-    if (QMessageBox::question(this, "Usuń produkt",
-        QString("Usunąć produkt „%1” wraz z jego pozycjami w arkuszu?").arg(name)) != QMessageBox::Yes) return;
+    int row=productsTable->currentRow(); if(row<0||row>=products.size()){QMessageBox::information(this,"Wybierz produkt","Zaznacz produkt.");return;}
+    if(QMessageBox::question(this,"Usuń produkt","Usunąć produkt oraz pozycje zamówień, które go dotyczą?")!=QMessageBox::Yes)return;
     products.removeAt(row);
-    for (int i = orders.size() - 1; i >= 0; --i) {
-        if (orders[i].productIndex == row) orders.removeAt(i);
-        else if (orders[i].productIndex > row) --orders[i].productIndex;
-    }
-    saveData();
-    refreshProducts();
-    refreshOrders();
+    for(int i=orders.size()-1;i>=0;--i){if(orders[i].productIndex==row)orders.removeAt(i);else if(orders[i].productIndex>row)--orders[i].productIndex;}
+    saveData();refreshProducts();refreshOrders();
 }
-
 void MainWindow::addOrder() {
-    if (products.isEmpty()) {
-        QMessageBox::information(this, "Brak produktów", "Najpierw dodaj produkt w zakładce Produkty.");
-        return;
+    if(products.isEmpty()){QMessageBox::information(this,"Brak produktów","Najpierw dodaj produkty w katalogu.");return;}
+    QDialog d(this); d.setWindowTitle("Nowe zamówienie"); d.resize(900,650);
+    auto *root=new QVBoxLayout(&d); auto *title=new QLabel("Dane zamawiającego"); title->setObjectName("pageTitle"); root->addWidget(title);
+    auto *form=new QFormLayout; auto *customer=new QLineEdit; customer->setPlaceholderText("Imię i nazwisko");
+    auto *phone=new QLineEdit; phone->setPlaceholderText("Numer telefonu"); form->addRow("Imię i nazwisko:",customer);form->addRow("Telefon:",phone);root->addLayout(form);
+    auto *hint=new QLabel("Wymagane jest podanie imienia i nazwiska lub numeru telefonu. Zaznacz produkty i wpisz ich ilości.");
+    hint->setObjectName("muted"); root->addWidget(hint);
+    auto *table=new QTableWidget(products.size(),5); table->setHorizontalHeaderLabels({"WYBIERZ","PRODUKT","ROZLICZENIE","CENA JEDNOSTKI","ILOŚĆ"});
+    table->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch); for(int c:{0,2,3,4})table->horizontalHeader()->setSectionResizeMode(c,QHeaderView::ResizeToContents);
+    table->verticalHeader()->setVisible(false);table->setAlternatingRowColors(true);table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    QVector<QCheckBox*> checks; QVector<QSpinBox*> quantities;
+    for(int i=0;i<products.size();++i){
+        const auto &p=products[i]; auto *check=new QCheckBox; checks.push_back(check);table->setCellWidget(i,0,check);
+        table->setItem(i,1,new QTableWidgetItem(p.name));
+        table->setItem(i,2,new QTableWidgetItem(p.fractional?QString("1/%1").arg(p.fractionDenominator):"Sztuki"));
+        table->setItem(i,3,new QTableWidgetItem(money(p.priceCents)));
+        auto *qty=new QSpinBox;qty->setRange(0,100000);qty->setValue(0);qty->setEnabled(false);quantities.push_back(qty);table->setCellWidget(i,4,qty);
+        connect(check,&QCheckBox::toggled,qty,&QSpinBox::setEnabled);
+        connect(qty,qOverload<int>(&QSpinBox::valueChanged),&d,[check](int v){if(v>0)check->setChecked(true);});
     }
-    QDialog dialog(this);
-    dialog.setWindowTitle("Nowe zamówienie");
-    auto *form = new QFormLayout(&dialog);
-    auto *product = new QComboBox;
-    for (int i = 0; i < products.size(); ++i) product->addItem(products[i].name, i);
-    auto *fraction = new QComboBox;
-    fraction->addItem("1/4 produktu", 1);
-    fraction->addItem("1/2 produktu", 2);
-    fraction->addItem("3/4 produktu", 3);
-    fraction->addItem("Cały produkt", 4);
-    auto *count = new QSpinBox;
-    count->setRange(1, 1000000);
-    count->setValue(1);
-    auto *customer = new QLineEdit;
-    customer->setPlaceholderText("Imię i nazwisko");
-    auto *phone = new QLineEdit;
-    phone->setPlaceholderText("Numer telefonu");
-    auto *hint = new QLabel("Wymagane jest imię i nazwisko LUB numer telefonu.");
-    hint->setObjectName("muted");
-    form->addRow("Produkt:", product);
-    form->addRow("Porcja:", fraction);
-    form->addRow("Liczba porcji:", count);
-    form->addRow("Imię i nazwisko:", customer);
-    form->addRow("Numer telefonu:", phone);
-    form->addRow("", hint);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-    if (customer->text().trimmed().isEmpty() && phone->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Brak danych klienta", "Podaj imię i nazwisko albo numer telefonu.");
-        return;
+    root->addWidget(table,1);
+    auto *summary=new QLabel("Wybrane: 0 pozycji   |   Wartość: 0,00 zł");summary->setObjectName("muted");root->addWidget(summary);
+    auto updateSummary=[=]{int rows=0;qint64 cents=0;for(int i=0;i<products.size();++i)if(checks[i]->isChecked()&&quantities[i]->value()>0){++rows;cents+=products[i].priceCents*quantities[i]->value();}summary->setText(QString("Wybrane: %1 pozycji   |   Wartość: %2").arg(rows).arg(money(cents)));};
+    for(int i=0;i<products.size();++i){connect(checks[i],&QCheckBox::toggled,&d,updateSummary);connect(quantities[i],qOverload<int>(&QSpinBox::valueChanged),&d,updateSummary);}
+    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);root->addWidget(buttons);
+    connect(buttons,&QDialogButtonBox::accepted,&d,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
+    if(d.exec()!=QDialog::Accepted)return;
+    if(customer->text().trimmed().isEmpty()&&phone->text().trimmed().isEmpty()){QMessageBox::warning(this,"Brak danych klienta","Wpisz imię i nazwisko lub numer telefonu.");return;}
+    QVector<OrderRow> newRows;const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    for(int i=0;i<products.size();++i)if(checks[i]->isChecked()&&quantities[i]->value()>0){
+        OrderRow r;r.orderId=id;r.productIndex=i;r.quantity=quantities[i]->value();r.customer=customer->text().trimmed();r.phone=phone->text().trimmed();newRows.push_back(r);
     }
-    orders.push_back({product->currentData().toInt(), fraction->currentData().toInt(),
-                      count->value(), customer->text().trimmed(), phone->text().trimmed()});
-    saveData();
-    refreshOrders();
+    if(newRows.isEmpty()){QMessageBox::warning(this,"Puste zamówienie","Zaznacz co najmniej jeden produkt i podaj ilość.");return;}
+    orders+=newRows;saveData();refreshOrders();ordersTable->selectRow(ordersTable->rowCount()-1);
 }
-
-void MainWindow::editOrder(int row) {
-    if (row < 0 || row >= orders.size()) return;
-    OrderRow &order = orders[row];
-    QDialog dialog(this);
-    dialog.setWindowTitle("Edytuj pozycję zamówienia");
-    dialog.setMinimumWidth(440);
-    auto *form = new QFormLayout(&dialog);
-    auto *product = new QComboBox;
-    for (int i = 0; i < products.size(); ++i) product->addItem(products[i].name, i);
-    product->setCurrentIndex(qBound(0, order.productIndex, products.size() - 1));
-    auto *fraction = new QComboBox;
-    fraction->addItem("1/4 produktu", 1);
-    fraction->addItem("1/2 produktu", 2);
-    fraction->addItem("3/4 produktu", 3);
-    fraction->addItem("Cały produkt", 4);
-    fraction->setCurrentIndex(qMax(0, fraction->findData(order.quarterUnits)));
-    auto *count = new QSpinBox;
-    count->setRange(0, 1000000);
-    count->setValue(order.count);
-    auto *customer = new QLineEdit(order.customer);
-    customer->setPlaceholderText("Imię i nazwisko");
-    auto *phone = new QLineEdit(order.phone);
-    phone->setPlaceholderText("Numer telefonu");
-    auto *hint = new QLabel("Wpisz co najmniej jedną formę identyfikacji klienta. Liczba 0 oznacza pusty wiersz katalogowy.");
-    hint->setWordWrap(true);
-    hint->setObjectName("muted");
-    form->addRow("Produkt:", product);
-    form->addRow("Porcja:", fraction);
-    form->addRow("Liczba porcji:", count);
-    form->addRow("Imię i nazwisko:", customer);
-    form->addRow("Numer telefonu:", phone);
-    form->addRow("", hint);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-    if (count->value() > 0 && customer->text().trimmed().isEmpty() && phone->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Brak danych klienta", "Dla zamówienia z ilością większą od zera podaj imię i nazwisko albo numer telefonu.");
-        return;
-    }
-    order.productIndex = product->currentData().toInt();
-    order.quarterUnits = fraction->currentData().toInt();
-    order.count = count->value();
-    order.customer = customer->text().trimmed();
-    order.phone = phone->text().trimmed();
-    saveData();
-    refreshOrders();
+QString MainWindow::orderCustomer(const QString &id) const {
+    for(const auto &o:orders)if(o.orderId==id)return o.customer.isEmpty()?"—":o.customer;return "—";
 }
-
+qint64 MainWindow::orderValueCents(const OrderRow &o) const {
+    if(o.productIndex<0||o.productIndex>=products.size())return 0;return products[o.productIndex].priceCents*qint64(o.quantity);
+}
 void MainWindow::deleteOrder() {
-    const int row = ordersTable->currentRow();
-    if (row < 0 || row >= orders.size()) {
-        QMessageBox::information(this, "Wybierz pozycję", "Zaznacz pozycję, którą chcesz usunąć.");
-        return;
-    }
-    orders.removeAt(row);
-    saveData();
-    refreshOrders();
+    int row=ordersTable->currentRow();if(row<0){QMessageBox::information(this,"Wybierz zamówienie","Zaznacz zamówienie do usunięcia.");return;}
+    const QString id=ordersTable->item(row,4)->text();
+    if(QMessageBox::question(this,"Usuń zamówienie","Usunąć całe zamówienie klienta wraz ze wszystkimi pozycjami?")!=QMessageBox::Yes)return;
+    for(int i=orders.size()-1;i>=0;--i)if(orders[i].orderId==id)orders.removeAt(i);
+    saveData();refreshOrders();
 }
-
-qint64 MainWindow::orderValueCents(const OrderRow &order) const {
-    if (order.productIndex < 0 || order.productIndex >= products.size()) return 0;
-    return products[order.productIndex].quarterPriceCents *
-           qint64(order.quarterUnits) * qint64(order.count);
-}
-
 void MainWindow::refreshProducts() {
     productsTable->setRowCount(products.size());
-    for (int i = 0; i < products.size(); ++i) {
-        auto *name = new QTableWidgetItem(products[i].name);
-        auto *price = new QTableWidgetItem(money(products[i].quarterPriceCents));
-        price->setTextAlignment(Qt::AlignCenter);
-        productsTable->setItem(i, 0, name);
-        productsTable->setItem(i, 1, price);
-    }
-    updateStats();
+    for(int i=0;i<products.size();++i){const auto &p=products[i];
+        productsTable->setItem(i,0,new QTableWidgetItem(p.name));
+        productsTable->setItem(i,1,new QTableWidgetItem(p.fractional?"Ułamki":"Sztuki"));
+        productsTable->setItem(i,2,new QTableWidgetItem(p.fractional?QString("1/%1").arg(p.fractionDenominator):"1 szt."));
+        productsTable->setItem(i,3,new QTableWidgetItem(money(p.priceCents)));
+    }updateStats();
 }
-
 void MainWindow::refreshOrders() {
-    ordersTable->setRowCount(orders.size());
-    const QStringList portions = {"", "1/4", "1/2", "3/4", "1"};
-    for (int i = 0; i < orders.size(); ++i) {
-        const auto &o = orders[i];
-        if (o.productIndex < 0 || o.productIndex >= products.size()) continue;
-        const QString product = products[o.productIndex].name;
-        const QString portion = portions.value(o.quarterUnits);
-        const qint64 value = orderValueCents(o);
-        const QString status = o.count == 0 ? "Do uzupełnienia" :
-            ((o.customer.isEmpty() && o.phone.isEmpty()) ? "Brak danych klienta" : "Gotowe");
-        QString countText = o.count == 0 ? "—" : QString::number(o.count);
-        QString valueText = o.count == 0 ? "—" : money(value);
-        QStringList values = {product, portion, countText,
-                              o.customer.isEmpty() ? "—" : o.customer,
-                              o.phone.isEmpty() ? "—" : o.phone,
-                              valueText, status};
-        for (int c = 0; c < values.size(); ++c) {
-            auto *item = new QTableWidgetItem(values[c]);
-            if (c != 0 && c != 3 && c != 4) item->setTextAlignment(Qt::AlignCenter);
-            ordersTable->setItem(i, c, item);
-        }
-    }
-    updateStats();
+    QMap<QString,int> positions;QVector<QString> ids;
+    for(const auto &o:orders)if(!positions.contains(o.orderId)){positions[o.orderId]=ids.size();ids.push_back(o.orderId);}
+    ordersTable->setRowCount(ids.size());
+    for(int i=0;i<ids.size();++i){const QString id=ids[i];QString customer="—",phone="—";int count=0;qint64 total=0;
+        for(const auto &o:orders)if(o.orderId==id){if(!o.customer.isEmpty())customer=o.customer;if(!o.phone.isEmpty())phone=o.phone;++count;total+=orderValueCents(o);}
+        QStringList v={customer,phone,QString::number(count),money(total),id};
+        for(int c=0;c<v.size();++c){auto *item=new QTableWidgetItem(v[c]);if(c>0)item->setTextAlignment(Qt::AlignCenter);ordersTable->setItem(i,c,item);}
+        ordersTable->setColumnHidden(4,true);
+    }updateStats();
 }
-
 void MainWindow::updateStats() {
-    if (!productsStat) return;
-    qint64 total = 0;
-    int active = 0;
-    for (const auto &o : orders) {
-        if (o.count > 0) {
-            total += orderValueCents(o);
-            ++active;
-        }
-    }
-    productsStat->setText(QString::number(products.size()));
-    ordersStat->setText(QString::number(active));
-    valueStat->setText(money(total));
+    if(!productsStat)return;QSet<QString> ids;qint64 total=0;
+    for(const auto &o:orders){ids.insert(o.orderId);total+=orderValueCents(o);}
+    productsStat->setText(QString::number(products.size()));ordersStat->setText(QString::number(ids.size()));valueStat->setText(money(total));
 }
-
+void MainWindow::exportOrderPdf(const QString &id) {
+    QVector<OrderRow> rows;for(const auto &o:orders)if(o.orderId==id)rows.push_back(o);
+    if(rows.isEmpty())return;
+    const QString customer=rows.first().customer,phone=rows.first().phone;
+    const QString suggested=QString("zamowienie_%1.pdf").arg(id.left(8));
+    QString path=QFileDialog::getSaveFileName(this,"Zapisz zamówienie jako PDF",suggested,"Dokument PDF (*.pdf)");
+    if(path.isEmpty())return;if(!path.endsWith(".pdf",Qt::CaseInsensitive))path+=".pdf";
+    QPdfWriter pdf(path);pdf.setPageSize(QPageSize(QPageSize::A4));pdf.setResolution(96);pdf.setTitle("Zamówienie klienta");
+    QPainter painter(&pdf);if(!painter.isActive()){QMessageBox::critical(this,"Błąd PDF","Nie udało się utworzyć dokumentu PDF.");return;}
+    const int left=90,right=pdf.width()-90;int y=130;
+    QFont font("Segoe UI",18,QFont::Bold);painter.setFont(font);painter.drawText(left,y,"ZAMÓWIENIE");y+=65;
+    font.setPointSize(11);font.setBold(true);painter.setFont(font);painter.drawText(left,y,"Zamówienie dla:");
+    font.setBold(false);painter.setFont(font);painter.drawText(left+190,y,customer.isEmpty()?"—":customer);y+=34;
+    painter.setFont(font);painter.drawText(left,y,"Numer telefonu:");painter.drawText(left+190,y,phone.isEmpty()?"—":phone);y+=55;
+    painter.drawLine(left,y,right,y);y+=38;
+    font.setBold(true);painter.setFont(font);painter.drawText(left,y,"ZAMÓWIONO");painter.drawText(right-250,y,"WARTOŚĆ");y+=35;
+    font.setBold(false);painter.setFont(font);qint64 total=0;
+    for(const auto &o:rows){const auto &p=products[o.productIndex];const QString unit=p.fractional?QString("%1 × 1/%2").arg(o.quantity).arg(p.fractionDenominator):QString("%1 szt.").arg(o.quantity);
+        const qint64 value=orderValueCents(o);total+=value;
+        painter.drawText(left,y,p.name+"  —  "+unit);painter.drawText(right-250,y,money(value));y+=32;
+        if(y>pdf.height()-180){pdf.newPage();y=130;}
+    }
+    y+=20;painter.drawLine(left,y,right,y);y+=55;font.setPointSize(15);font.setBold(true);painter.setFont(font);
+    painter.drawText(left,y,"ŁĄCZNA KWOTA ZAMÓWIENIA");painter.drawText(right-300,y,money(total));
+    painter.end();QMessageBox::information(this,"PDF gotowy","Dokument zamówienia został zapisany.");
+}
 void MainWindow::calculateProduction() {
-    QVector<int> totals(products.size(), 0);
-    qint64 totalValue = 0;
-    bool hasOrders = false;
-    for (const auto &o : orders) {
-        if (o.count <= 0) continue;
-        hasOrders = true;
-        if (o.customer.trimmed().isEmpty() && o.phone.trimmed().isEmpty()) {
-            const QString p = (o.productIndex >= 0 && o.productIndex < products.size())
-                ? products[o.productIndex].name : "Produkt";
-            QMessageBox::warning(this, "Brak danych klienta",
-                QString("Pozycja „%1” ma zamówioną ilość, ale nie ma imienia i nazwiska ani numeru telefonu. Uzupełnij dane przed podliczeniem.").arg(p));
-            return;
-        }
-        if (o.productIndex >= 0 && o.productIndex < totals.size()) {
-            totals[o.productIndex] += o.quarterUnits * o.count;
-            totalValue += orderValueCents(o);
-        }
+    if(orders.isEmpty()){QMessageBox::information(this,"Brak zamówień","Nie ma jeszcze zamówień do podliczenia.");return;}
+    QVector<int> fractionalTotals(products.size(),0),pieceTotals(products.size(),0);qint64 total=0;int totalFractions=0,totalPieces=0;
+    for(const auto &o:orders){if(o.productIndex<0||o.productIndex>=products.size())continue;const auto &p=products[o.productIndex];
+        if(p.fractional){fractionalTotals[o.productIndex]+=o.quantity;totalFractions+=o.quantity;}
+        else{pieceTotals[o.productIndex]+=o.quantity;totalPieces+=o.quantity;}total+=orderValueCents(o);
     }
-    if (!hasOrders) {
-        QMessageBox::information(this, "Brak zamówień", "W arkuszu nie ma jeszcze zamówień z ilością większą od zera.");
-        return;
-    }
-
-    QDialog result(this);
-    result.setWindowTitle("Podliczenie produkcji");
-    result.resize(780, 560);
-    auto *layout = new QVBoxLayout(&result);
-    auto *heading = new QLabel("Ile należy przygotować?");
-    heading->setObjectName("pageTitle");
-    auto *sub = new QLabel("Zsumowane ilości dla każdego produktu. Jedna ćwiartka to najmniejsza jednostka produkcyjna.");
-    sub->setObjectName("muted");
-    layout->addWidget(heading);
-    layout->addWidget(sub);
-
-    auto *table = new QTableWidget(0, 4);
-    table->setHorizontalHeaderLabels({"PRODUKT", "ŁĄCZNIE ĆWIARTEK", "DO WYPRODUKOWANIA", "WARTOŚĆ"});
-    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    for (int c = 1; c < 4; ++c) table->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-    table->verticalHeader()->setVisible(false);
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setAlternatingRowColors(true);
-    for (int i = 0; i < products.size(); ++i) {
-        if (totals[i] == 0) continue;
-        const int q = totals[i];
-        const QString amount = QString("%1 całych + %2/4").arg(q / 4).arg(q % 4);
-        const QString value = money(products[i].quarterPriceCents * q);
-        const int r = table->rowCount();
-        table->insertRow(r);
-        table->setItem(r, 0, new QTableWidgetItem(products[i].name));
-        table->setItem(r, 1, new QTableWidgetItem(QString::number(q)));
-        table->setItem(r, 2, new QTableWidgetItem(amount));
-        table->setItem(r, 3, new QTableWidgetItem(value));
-        for (int c = 1; c < 4; ++c) table->item(r, c)->setTextAlignment(Qt::AlignCenter);
-    }
-    layout->addWidget(table, 1);
-
-    auto *summary = new QFrame;
-    summary->setObjectName("card");
-    auto *sumLayout = new QHBoxLayout(summary);
-    auto *sumLabel = new QLabel("ŁĄCZNA WARTOŚĆ ZAMÓWIEŃ");
-    sumLabel->setStyleSheet("color:#71809a;font-weight:700;");
-    auto *sumValue = new QLabel(money(totalValue));
-    sumValue->setStyleSheet("color:#138a62;font-size:18pt;font-weight:700;");
-    sumLayout->addWidget(sumLabel);
-    sumLayout->addStretch();
-    sumLayout->addWidget(sumValue);
-    layout->addWidget(summary);
-
-    auto *buttons = new QHBoxLayout;
-    auto *exportButton = button("Eksportuj CSV");
-    auto *closeButton = button("Zamknij", "primary");
-    buttons->addWidget(exportButton);
-    buttons->addStretch();
-    buttons->addWidget(closeButton);
-    layout->addLayout(buttons);
-    connect(closeButton, &QPushButton::clicked, &result, &QDialog::accept);
-    connect(exportButton, &QPushButton::clicked, this, [this, totals] { exportProductionCsv(totals); });
-    result.exec();
+    QDialog d(this);d.setWindowTitle("Podliczenie zamówień i produkcji");d.resize(850,600);auto *l=new QVBoxLayout(&d);
+    auto *title=new QLabel("Zestawienie produkcji");title->setObjectName("pageTitle");
+    auto *sub=new QLabel("Podsumowanie ułamków, sztuk oraz wartości wszystkich zapisanych zamówień.");sub->setObjectName("muted");l->addWidget(title);l->addWidget(sub);
+    auto *table=new QTableWidget(0,5);table->setHorizontalHeaderLabels({"PRODUKT","TYP","LICZBA JEDNOSTEK","CENA JEDNOSTKI","WARTOŚĆ"});
+    table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);for(int c=1;c<5;++c)table->horizontalHeader()->setSectionResizeMode(c,QHeaderView::ResizeToContents);
+    table->verticalHeader()->setVisible(false);table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->setAlternatingRowColors(true);
+    for(int i=0;i<products.size();++i){const auto &p=products[i];int q=p.fractional?fractionalTotals[i]:pieceTotals[i];if(!q)continue;int r=table->rowCount();table->insertRow(r);
+        QString unit=p.fractional?QString("%1 × 1/%2").arg(q).arg(p.fractionDenominator):QString("%1 szt.").arg(q);
+        QString type=p.fractional?"Ułamki":"Sztuki";
+        QStringList v={p.name,type,unit,money(p.priceCents),money(p.priceCents*q)};
+        for(int c=0;c<v.size();++c)table->setItem(r,c,new QTableWidgetItem(v[c]));
+    }l->addWidget(table,1);
+    auto *summary=new QLabel(QString("Łącznie: %1 jednostek ułamkowych   |   %2 sztuk   |   Wartość: %3").arg(totalFractions).arg(totalPieces).arg(money(total)));
+    summary->setStyleSheet("background:white;border:1px solid #e1e8f2;border-radius:8px;padding:14px;font-weight:700;");l->addWidget(summary);
+    auto *actions=new QHBoxLayout;auto *csv=button("Eksportuj CSV");auto *close=button("Zamknij","primary");actions->addWidget(csv);actions->addStretch();actions->addWidget(close);l->addLayout(actions);
+    connect(close,&QPushButton::clicked,&d,&QDialog::accept);
+    connect(csv,&QPushButton::clicked,this,[this,fractionalTotals,pieceTotals]{QVector<int> totals;for(int i=0;i<products.size();++i)totals.push_back(products[i].fractional?fractionalTotals[i]:pieceTotals[i]);exportProductionCsv(totals);});
+    d.exec();
 }
-
-void MainWindow::exportProductionCsv(const QVector<int> &quarterTotals) {
-    const QString path = QFileDialog::getSaveFileName(this, "Zapisz zestawienie produkcji",
-        "zestawienie_produkcji.csv", "Pliki CSV (*.csv)");
-    if (path.isEmpty()) return;
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::critical(this, "Błąd zapisu", "Nie udało się zapisać pliku.");
-        return;
-    }
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
-    stream << "Produkt;Liczba ćwiartek;Ekwiwalent produktu;Wartość\n";
-    for (int i = 0; i < products.size(); ++i) {
-        if (quarterTotals.value(i) <= 0) continue;
-        const int q = quarterTotals[i];
-        QString escapedName = products[i].name;
-        escapedName.replace(QStringLiteral("\""), QStringLiteral("\"\""));
-        stream << '"' << escapedName << "\";"
-               << q << ";" << q / 4 << " + " << q % 4 << "/4;"
-               << money(products[i].quarterPriceCents * q) << "\n";
-    }
-    QMessageBox::information(this, "Eksport zakończony", "Zestawienie produkcji zostało zapisane.");
+void MainWindow::exportProductionCsv(const QVector<int> &totals) {
+    QString path=QFileDialog::getSaveFileName(this,"Zapisz zestawienie","zestawienie_produkcji.csv","Pliki CSV (*.csv)");if(path.isEmpty())return;
+    QFile file(path);if(!file.open(QIODevice::WriteOnly|QIODevice::Text)){QMessageBox::critical(this,"Błąd zapisu","Nie udało się zapisać pliku.");return;}
+    QTextStream s(&file);s.setEncoding(QStringConverter::Utf8);s<<"Produkt;Typ;Liczba jednostek;Cena jednostki;Wartość\n";
+    for(int i=0;i<products.size();++i){if(totals.value(i)<=0)continue;const auto &p=products[i];QString name=p.name;name.replace("\"","\"\"");
+        s<<'"'<<name<<"\";"<<(p.fractional?"Ułamki":"Sztuki")<<";"<<totals[i]<<";"<<money(p.priceCents)<<";"<<money(p.priceCents*totals[i])<<"\n";}
+    QMessageBox::information(this,"Eksport zakończony","Zestawienie zapisano do pliku CSV.");
 }
-
 void MainWindow::saveData() {
-    if (dataLoadFailed) return;
-    QString error;
-    if (!DataStore::save(dataFile, products, orders, &error)) {
-        QMessageBox::critical(this, "Błąd zapisu danych",
-            QString("Nie udało się bezpiecznie zapisać danych. Dotychczasowy plik nie został zastąpiony.\n\n%1").arg(error));
-    }
+    if(dataLoadFailed)return;QString error;
+    if(!DataStore::save(dataFile,products,orders,&error))QMessageBox::critical(this,"Błąd zapisu",QString("Nie udało się bezpiecznie zapisać danych.\n\n%1").arg(error));
 }
-
 void MainWindow::loadData() {
-    const auto result = DataStore::load(dataFile, products, orders);
-    switch (result.status) {
-    case DataStore::LoadStatus::Missing:
-    case DataStore::LoadStatus::Loaded:
-        break;
-    case DataStore::LoadStatus::Migrated:
-        QMessageBox::information(this, "Migracja danych",
-            result.message + (result.backupPath.isEmpty() ? QString() :
-                QString("\n\nKopia bezpieczeństwa: %1").arg(result.backupPath)));
-        break;
-    case DataStore::LoadStatus::Invalid:
-    case DataStore::LoadStatus::IoError:
-        dataLoadFailed = true;
-        QMessageBox::critical(this, "Problem z danymi",
-            result.message + "\n\nPlik źródłowy pozostawiono bez zmian. Nie zapisano pustych danych.");
-        break;
+    const auto r=DataStore::load(dataFile,products,orders);
+    switch(r.status){
+    case DataStore::LoadStatus::Missing:case DataStore::LoadStatus::Loaded:break;
+    case DataStore::LoadStatus::Migrated:QMessageBox::information(this,"Migracja danych",r.message+(r.backupPath.isEmpty()?QString():QString("\n\nKopia: %1").arg(r.backupPath)));break;
+    case DataStore::LoadStatus::Invalid:case DataStore::LoadStatus::IoError:dataLoadFailed=true;QMessageBox::critical(this,"Problem z danymi",r.message+"\n\nPlik źródłowy pozostawiono bez zmian.");break;
     }
 }
