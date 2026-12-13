@@ -1,0 +1,68 @@
+
+name: Build Product Manager
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Configure project
+        run: >
+          cmake -S . -B build
+          -G "Visual Studio 17 2022"
+          -A x64
+          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+
+      - name: Compile application
+        run: cmake --build build --config Release --parallel
+
+      - name: Prepare application
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter ProductManager.exe |
+            Select-Object -First 1
+
+          if (-not $exe) {
+            throw "ProductManager.exe not found. Check the CMake target name."
+          }
+
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+
+          Copy-Item $exe.FullName package\ProductManager.exe
+
+          windeployqt --release --compiler-runtime `
+            --dir package package\ProductManager.exe
+
+      - name: Create ZIP package
+        run: |
+          Compress-Archive -Path package\* `
+            -DestinationPath ProductManager-Windows-x64.zip
+
+      - name: Upload compiled application
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProductManager-Windows-x64
+          path: ProductManager-Windows-x64.zip
