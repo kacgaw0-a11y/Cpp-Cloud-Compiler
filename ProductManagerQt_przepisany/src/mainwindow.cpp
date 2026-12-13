@@ -8,6 +8,7 @@
 #include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -155,7 +156,16 @@ void MainWindow::addOrder() {
     auto updateSummary=[=]{int rows=0;qint64 cents=0;for(int i=0;i<products.size();++i)if(checks[i]->isChecked()&&quantities[i]->value()>0){++rows;cents+=products[i].priceCents*quantities[i]->value();}summary->setText(QString("Wybrane: %1 pozycji   |   Wartość: %2").arg(rows).arg(money(cents)));};
     for(int i=0;i<products.size();++i){connect(checks[i],&QCheckBox::toggled,&d,updateSummary);connect(quantities[i],qOverload<int>(&QSpinBox::valueChanged),&d,updateSummary);}
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);root->addWidget(buttons);
-    connect(buttons,&QDialogButtonBox::accepted,&d,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
+    connect(buttons,&QDialogButtonBox::accepted,&d,[&,this]{
+        if(customer->text().trimmed().isEmpty()&&phone->text().trimmed().isEmpty()){
+            QMessageBox::warning(&d,"Brak danych klienta","Wpisz imię i nazwisko lub numer telefonu.");return;
+        }
+        bool hasItem=false;
+        for(int i=0;i<products.size();++i) if(checks[i]->isChecked()&&quantities[i]->value()>0){hasItem=true;break;}
+        if(!hasItem){QMessageBox::warning(&d,"Puste zamówienie","Zaznacz co najmniej jeden produkt i podaj ilość.");return;}
+        d.accept();
+    });
+    connect(buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
     if(d.exec()!=QDialog::Accepted)return;
     if(customer->text().trimmed().isEmpty()&&phone->text().trimmed().isEmpty()){QMessageBox::warning(this,"Brak danych klienta","Wpisz imię i nazwisko lub numer telefonu.");return;}
     QVector<OrderRow> newRows;const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -193,6 +203,7 @@ void MainWindow::refreshOrders() {
     ordersTable->setRowCount(ids.size());
     for(int i=0;i<ids.size();++i){const QString id=ids[i];QString customer="—",phone="—";int count=0;qint64 total=0;
         for(const auto &o:orders)if(o.orderId==id){if(!o.customer.isEmpty())customer=o.customer;if(!o.phone.isEmpty())phone=o.phone;++count;total+=orderValueCents(o);}
+        if(customer=="—"&&phone!="—")customer=phone;
         QStringList v={customer,phone,QString::number(count),money(total),id};
         for(int c=0;c<v.size();++c){auto *item=new QTableWidgetItem(v[c]);if(c>0)item->setTextAlignment(Qt::AlignCenter);ordersTable->setItem(i,c,item);}
         ordersTable->setColumnHidden(4,true);
