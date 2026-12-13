@@ -15,6 +15,7 @@ private:
     QVector<Product> products;
     QVector<OrderRow> orders;
     QString dataFile;
+    bool dataLoadFailed = false;
 
     QTabWidget *tabs = nullptr;
     QTableWidget *productsTable = nullptr;
