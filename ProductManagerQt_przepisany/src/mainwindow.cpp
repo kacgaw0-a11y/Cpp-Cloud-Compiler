@@ -532,6 +532,7 @@ void MainWindow::exportProductionCsv(const QVector<int> &quarterTotals) {
 }
 
 void MainWindow::saveData() {
+    if (dataLoadFailed) return;
     QString error;
     if (!DataStore::save(dataFile, products, orders, &error)) {
         QMessageBox::critical(this, "Błąd zapisu danych",
@@ -552,6 +553,7 @@ void MainWindow::loadData() {
         break;
     case DataStore::LoadStatus::Invalid:
     case DataStore::LoadStatus::IoError:
+        dataLoadFailed = true;
         QMessageBox::critical(this, "Problem z danymi",
             result.message + "\\n\\nPlik źródłowy pozostawiono bez zmian. Nie zapisano pustych danych.");
         break;
