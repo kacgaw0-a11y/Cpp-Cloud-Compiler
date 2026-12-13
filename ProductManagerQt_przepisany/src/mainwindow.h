@@ -1,23 +1,11 @@
 #pragma once
+#include "data_store.h"
 #include <QMainWindow>
 #include <QVector>
 #include <QString>
 #include <QTableWidget>
 #include <QLabel>
 #include <QTabWidget>
-
-struct Product {
-    QString name;
-    qint64 quarterPriceCents = 0; // zawsze cena za 1/4 produktu
-};
-
-struct OrderRow {
-    int productIndex = -1;
-    int quarterUnits = 0; // 1 = 1/4, 2 = 1/2, 4 = całość
-    int count = 0;        // liczba takich porcji
-    QString customer;
-    QString phone;
-};
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
