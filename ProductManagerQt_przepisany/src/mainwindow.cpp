@@ -532,74 +532,28 @@ void MainWindow::exportProductionCsv(const QVector<int> &quarterTotals) {
 }
 
 void MainWindow::saveData() {
-    QJsonObject root;
-    root["schemaVersion"] = 2;
-    QJsonArray productArray;
-    for (const auto &p : products) {
-        QJsonObject o;
-        o["name"] = p.name;
-        o["quarterPriceCents"] = QString::number(p.quarterPriceCents);
-        productArray.append(o);
-    }
-    QJsonArray orderArray;
-    for (const auto &r : orders) {
-        QJsonObject o;
-        o["productIndex"] = r.productIndex;
-        o["quarterUnits"] = r.quarterUnits;
-        o["count"] = r.count;
-        o["customer"] = r.customer;
-        o["phone"] = r.phone;
-        orderArray.append(o);
-    }
-    root["products"] = productArray;
-    root["orders"] = orderArray;
-    QSaveFile file(dataFile);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-        file.commit();
+    QString error;
+    if (!DataStore::save(dataFile, products, orders, &error)) {
+        QMessageBox::critical(this, "Błąd zapisu danych",
+            QString("Nie udało się bezpiecznie zapisać danych. Dotychczasowy plik nie został zastąpiony.\\n\\n%1").arg(error));
     }
 }
 
 void MainWindow::loadData() {
-    QFile file(dataFile);
-    if (!file.open(QIODevice::ReadOnly)) return;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    if (!doc.isObject()) return;
-    const QJsonObject root = doc.object();
-    const int version = root.value("schemaVersion").toInt(1);
-    const QJsonArray productArray = root.value("products").toArray();
-    for (const auto &value : productArray) {
-        const QJsonObject o = value.toObject();
-        Product p;
-        p.name = o.value("name").toString();
-        if (version >= 2) {
-            p.quarterPriceCents = o.value("quarterPriceCents").toString().toLongLong();
-        } else {
-            // Stary format ma inne znaczenie ceny i typów; przenosimy katalog,
-            // ale nie interpretujemy starej ceny jako ceny za ćwiartkę.
-            p.quarterPriceCents = qRound64(o.value("price").toDouble() * 100.0);
-        }
-        if (!p.name.isEmpty()) products.push_back(p);
-    }
-    if (version >= 2) {
-        const QJsonArray orderArray = root.value("orders").toArray();
-        for (const auto &value : orderArray) {
-            const QJsonObject o = value.toObject();
-            OrderRow r;
-            r.productIndex = o.value("productIndex").toInt(-1);
-            r.quarterUnits = o.value("quarterUnits").toInt(1);
-            r.count = o.value("count").toInt(0);
-            r.customer = o.value("customer").toString();
-            r.phone = o.value("phone").toString();
-            if (r.productIndex >= 0 && r.productIndex < products.size() &&
-                r.quarterUnits >= 1 && r.quarterUnits <= 4 && r.count >= 0) {
-                orders.push_back(r);
-            }
-        }
-    } else {
-        // Stare wiersze nie są importowane: poprzedni model nie przechowywał
-        // klienta i miał inną semantykę cen/ilości.
-        for (int i = 0; i < products.size(); ++i) appendBlankOrder(i);
-        saveData();
+    const auto result = DataStore::load(dataFile, products, orders);
+    switch (result.status) {
+    case DataStore::LoadStatus::Missing:
+    case DataStore::LoadStatus::Loaded:
+        break;
+    case DataStore::LoadStatus::Migrated:
+        QMessageBox::information(this, "Migracja danych",
+            result.message + (result.backupPath.isEmpty() ? QString() :
+                QString("\\n\\nKopia bezpieczeństwa: %1").arg(result.backupPath)));
+        break;
+    case DataStore::LoadStatus::Invalid:
+    case DataStore::LoadStatus::IoError:
+        QMessageBox::critical(this, "Problem z danymi",
+            result.message + "\\n\\nPlik źródłowy pozostawiono bez zmian. Nie zapisano pustych danych.");
+        break;
     }
 }
