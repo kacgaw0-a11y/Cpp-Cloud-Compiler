@@ -28,6 +28,17 @@ jobs:
           target: desktop
           arch: win64_msvc2022_64
           cache: true
+          
+      - name: Check project files
+        shell: pwsh
+        run: |
+          Write-Host "Repository location:"
+          Write-Host $PWD
+          Write-Host "Repository contents:"
+          Get-ChildItem -Force
+          Write-Host "Searching for CMakeLists.txt:"
+          Get-ChildItem -Path . -Filter CMakeLists.txt -Recurse |
+            Select-Object -ExpandProperty FullName
 
       - name: Configure project
         run: >
