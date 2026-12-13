@@ -1,17 +1,14 @@
 cmake_minimum_required(VERSION 3.21)
-project(ProductManager VERSION 2.1 LANGUAGES CXX)
+project(ProductManager VERSION 2.2 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 include(CTest)
 find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Test)
-
 add_library(ProductManagerData src/data_store.h src/data_store.cpp)
 target_link_libraries(ProductManagerData PUBLIC Qt6::Core)
-
 qt_add_executable(ProductManager src/main.cpp src/mainwindow.h src/mainwindow.cpp)
 target_link_libraries(ProductManager PRIVATE Qt6::Widgets ProductManagerData)
-
 if(BUILD_TESTING)
   qt_add_executable(ProductManagerDataTests tests/test_persistence.cpp)
   target_link_libraries(ProductManagerDataTests PRIVATE ProductManagerData Qt6::Test)
