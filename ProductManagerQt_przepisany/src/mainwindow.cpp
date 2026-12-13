@@ -25,6 +25,8 @@
 #include <QPdfWriter>
 #include <QPainter>
 #include <QDateTime>
+#include <QMap>
+#include <QSet>
 #include <QUuid>
 #include <QFont>
 #include <QPageSize>
