@@ -536,7 +536,7 @@ void MainWindow::saveData() {
     QString error;
     if (!DataStore::save(dataFile, products, orders, &error)) {
         QMessageBox::critical(this, "Błąd zapisu danych",
-            QString("Nie udało się bezpiecznie zapisać danych. Dotychczasowy plik nie został zastąpiony.\\n\\n%1").arg(error));
+            QString("Nie udało się bezpiecznie zapisać danych. Dotychczasowy plik nie został zastąpiony.\n\n%1").arg(error));
     }
 }
 
@@ -549,13 +549,13 @@ void MainWindow::loadData() {
     case DataStore::LoadStatus::Migrated:
         QMessageBox::information(this, "Migracja danych",
             result.message + (result.backupPath.isEmpty() ? QString() :
-                QString("\\n\\nKopia bezpieczeństwa: %1").arg(result.backupPath)));
+                QString("\n\nKopia bezpieczeństwa: %1").arg(result.backupPath)));
         break;
     case DataStore::LoadStatus::Invalid:
     case DataStore::LoadStatus::IoError:
         dataLoadFailed = true;
         QMessageBox::critical(this, "Problem z danymi",
-            result.message + "\\n\\nPlik źródłowy pozostawiono bez zmian. Nie zapisano pustych danych.");
+            result.message + "\n\nPlik źródłowy pozostawiono bez zmian. Nie zapisano pustych danych.");
         break;
     }
 }
