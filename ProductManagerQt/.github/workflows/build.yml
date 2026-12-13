@@ -48,7 +48,7 @@ jobs:
           Write-Host "Project found: $dir"
           "source_dir=$dir" >> $env:GITHUB_OUTPUT
 
-      - name: Configure project
+      - name: Configure project NEW VERSION
         shell: pwsh
         run: |
           cmake -S "${{ steps.project.outputs.source_dir }}" -B build `
