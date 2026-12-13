@@ -28,24 +28,33 @@ jobs:
           target: desktop
           arch: win64_msvc2022_64
           cache: true
-          
-      - name: Check project files
+
+      - name: Find project
+        id: project
         shell: pwsh
         run: |
-          Write-Host "Repository location:"
-          Write-Host $PWD
           Write-Host "Repository contents:"
           Get-ChildItem -Force
-          Write-Host "Searching for CMakeLists.txt:"
-          Get-ChildItem -Path . -Filter CMakeLists.txt -Recurse |
-            Select-Object -ExpandProperty FullName
+
+          $file = Get-ChildItem -Path . -Filter CMakeLists.txt -Recurse |
+            Where-Object { $_.FullName -notmatch '\\build\\' } |
+            Select-Object -First 1
+
+          if (-not $file) {
+            throw "Nie znaleziono CMakeLists.txt w repozytorium!"
+          }
+
+          $dir = $file.Directory.FullName
+          Write-Host "Project found: $dir"
+          "source_dir=$dir" >> $env:GITHUB_OUTPUT
 
       - name: Configure project
-        run: >
-          cmake -S . -B build
-          -G "Visual Studio 17 2022"
-          -A x64
-          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+        shell: pwsh
+        run: |
+          cmake -S "${{ steps.project.outputs.source_dir }}" -B build `
+            -G "Visual Studio 17 2022" `
+            -A x64 `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
 
       - name: Compile application
         run: cmake --build build --config Release --parallel
@@ -61,13 +70,13 @@ jobs:
           }
 
           New-Item -ItemType Directory -Force -Path package | Out-Null
-
           Copy-Item $exe.FullName package\ProductManager.exe
 
           windeployqt --release --compiler-runtime `
             --dir package package\ProductManager.exe
 
       - name: Create ZIP package
+        shell: pwsh
         run: |
           Compress-Archive -Path package\* `
             -DestinationPath ProductManager-Windows-x64.zip
