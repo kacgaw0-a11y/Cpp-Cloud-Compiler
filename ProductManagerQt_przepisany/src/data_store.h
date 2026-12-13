@@ -2,15 +2,19 @@
 #include <QString>
 #include <QVector>
 
-struct Product { QString name; qint64 quarterPriceCents = 0; };
+struct Product {
+    QString name;
+    qint64 priceCents = 0; // cena za skonfigurowaną jednostkę
+    bool fractional = true;
+    int fractionDenominator = 4;
+};
 struct OrderRow {
+    QString orderId;
     int productIndex = -1;
-    int quarterUnits = 0;
-    int count = 0;
+    int quantity = 0; // liczba ułamków albo sztuk
     QString customer;
     QString phone;
 };
-
 class DataStore {
 public:
     enum class LoadStatus { Missing, Loaded, Migrated, Invalid, IoError };
